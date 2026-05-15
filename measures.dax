@@ -1,0 +1,81 @@
+// ============================================================
+// PATTERN 1: Faculty filter — dual-matrix personalization
+// ============================================================
+// All measures flow from CurrentUserEmail as the single source
+// of truth for the logged-in user's identity.
+// ============================================================
+
+
+// ------------------------------------------------------------
+// STEP 1: Foundation measure
+// Always reference this in other measures instead of calling
+// USERPRINCIPALNAME() directly.
+// ------------------------------------------------------------
+
+CurrentUserEmail = 
+VAR user = USERPRINCIPALNAME()
+RETURN
+IF(ISBLANK(user), "Unknown", user)
+
+
+// ------------------------------------------------------------
+// STEP 2: Slicer filter
+// Apply to Faculty Name slicer via visual-level filters pane.
+// Set filter condition to "is 1".
+// ------------------------------------------------------------
+
+FacultyFilter = 
+VAR currentUserEmail = [CurrentUserEmail]
+VAR isAdmin = 
+    LOOKUPVALUE(
+        '1 Faculty Permission List'[isAdmin],
+        '1 Faculty Permission List'[Email], currentUserEmail,
+        0
+    )
+RETURN
+IF(
+    isAdmin = 1,
+    1,  -- Admins see all faculty names in the slicer
+    IF(
+        CONTAINS(
+            '1 Faculty Permission List',
+            '1 Faculty Permission List'[Email], currentUserEmail
+        ),
+        1,  -- Recognized faculty see only their own name
+        0   -- Unrecognized users see nothing
+    )
+)
+
+
+// ------------------------------------------------------------
+// STEP 3: Guidance card message
+// Place on a Card visual. Disappears once slicer is filtered.
+// ------------------------------------------------------------
+
+SelectYourNameMessage = 
+VAR CurrentEmail = [CurrentUserEmail]
+VAR CurrentName =
+    LOOKUPVALUE(
+        '1 Faculty Permission List'[Name],
+        '1 Faculty Permission List'[Email], CurrentEmail
+    )
+VAR IsAdmin =
+    LOOKUPVALUE(
+        '1 Faculty Permission List'[isAdmin],
+        '1 Faculty Permission List'[Email], CurrentEmail,
+        0
+    ) = 1
+RETURN
+IF(
+    ISFILTERED('1 Faculty Permission List'[Name]),
+    "",
+    IF(
+        IsAdmin,
+        "*NOTE: You are currently in the ADMIN view",
+        IF(
+            ISBLANK(CurrentName),
+            "*NOTE: Your account is not registered. Contact your administrator.",
+            "*NOTE: Hello " & CurrentName & ", please unselect 'ALL' and reselect your name in the slicer to view your data."
+        )
+    )
+)
